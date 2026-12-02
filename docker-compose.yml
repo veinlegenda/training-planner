@@ -1,0 +1,64 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: planner
+      POSTGRES_PASSWORD: planner
+      POSTGRES_DB: planner
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U planner -d planner"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app-net
+
+  user-service:
+    build: ./user-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/planner
+      SPRING_DATASOURCE_USERNAME: planner
+      SPRING_DATASOURCE_PASSWORD: planner
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8081:8080"
+    networks:
+      - app-net
+
+  advice-service:
+    build: ./advice-service
+    ports:
+      - "8083:8080"
+    networks:
+      - app-net
+
+  workout-service:
+    build: ./workout-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/planner
+      SPRING_DATASOURCE_USERNAME: planner
+      SPRING_DATASOURCE_PASSWORD: planner
+      USER_SERVICE_URL: http://user-service:8080
+      ADVICE_SERVICE_URL: http://advice-service:8080
+    depends_on:
+      db:
+        condition: service_healthy
+      user-service:
+        condition: service_started
+      advice-service:
+        condition: service_started
+    ports:
+      - "8082:8080"
+    networks:
+      - app-net
+
+volumes:
+  db_data:
+
+networks:
+  app-net:
